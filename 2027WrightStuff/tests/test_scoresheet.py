@@ -63,27 +63,27 @@ OUT_COLS = {
     "secs1": "V",
     "secs2": "X",
     "status": "Z",
-    "tier": "AA",
-    "f1": "AB",
-    "f2": "AC",
+    "f1": "AC",
+    "f2": "AD",
     # Flight number (1 or 2) whose Flight Score is the team's Final Score.
-    "scored_flight": "AD",
-    "best": "AE",
-    "score": "AF",
-    "score_rank": "AG",
-    "rank": "AH",
-    "tb1": "AI",
-    "tb1_rank": "AJ",
-    "rank_tb": "AK",
-    "rank_diff": "AL",
+    "scored_flight": "AE",
+    "tier": "AF",  # tier is determined based on the scored run
+    "best": "AG",
+    "score": "AH",
+    "score_rank": "AI",
+    "rank": "AJ",
+    "tb1": "AK",
+    "tb1_rank": "AL",
+    "rank_tb": "AM",
+    "rank_diff": "AN",
     # Visible score breakdown: which flight was scored, and the multiplier.
-    "scored": "AN",
-    "exp_mult": "AO",
-    "exp_score": "AP",
-    "exp_tier": "AQ",
-    "exp_tiebreak": "AR",
-    "exp_rank": "AS",
-    "points": "AT",
+    "scored": "AP",
+    "exp_mult": "AQ",
+    "exp_score": "AR",
+    "exp_tier": "AS",
+    "exp_tiebreak": "AT",
+    "exp_rank": "AU",
+    "points": "AV",
 }
 
 SPEC = SheetSpec(INPUT_COLS, OUT_COLS, first_row=8, last_row=507)
@@ -278,7 +278,7 @@ TIERS = Scenario(
             s2=None,
             dq=None,
         ),
-        # Plane B failed and flew as the second flight -> Tier 2.
+        # Plane B failed and flew as the second flight -> still Tier 1.
         dict(
             school="FlewFailedBOnce",
             const_a="T",
@@ -310,12 +310,12 @@ TIERS = Scenario(
         ),
     ],
     expect={
-        "Clean": dict(tier=1, score=10, rank=3, exp_tier=1),
-        "CompFail": dict(tier=2, score=100, rank=4, exp_tier=2),
-        "FlewFailedA": dict(tier=2, score=90, rank=5),
-        "FailedANotFlown": dict(tier=1, score=20, rank=2),
-        "FlewFailedBOnce": dict(tier=2, score=80, rank=6),
-        "FailedANamedOnly": dict(tier=1, score=30, rank=1),
+        "Clean": dict(tier=1, score=10, rank=4, exp_tier=1),
+        "CompFail": dict(tier=2, score=100, rank=5, exp_tier=2),
+        "FlewFailedA": dict(tier=2, score=90, rank=6),
+        "FailedANotFlown": dict(tier=1, score=20, rank=3),
+        "FlewFailedBOnce": dict(tier=1, score=80, rank=1),
+        "FailedANamedOnly": dict(tier=1, score=30, rank=2),
     },
 )
 

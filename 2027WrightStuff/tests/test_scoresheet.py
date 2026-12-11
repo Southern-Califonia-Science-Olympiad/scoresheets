@@ -16,13 +16,20 @@ Rules under test (Wright Stuff C 2027, rules 4-6):
     seconds. A blank half counts as 0.
   - Flight Score = flight time x Flight Log multiplier (6.c), Complete 1.2,
     Partial 1.1, none 1.0 (6.d).
-  - Final Score = the LARGER of the two Flight Scores (6.b) -- not a sum.
-    A flight not flown counts as 0 s.
+  - Final Score = the scored flight's Flight Score -- not a sum. The scored
+    flight is the one with the better tier; if both flights share a tier,
+    it is the LARGER Flight Score (6.b). A flight with a blank or unreadable
+    time is not a valid flight: its tier and time stay blank, and it counts
+    as 0 s only in TB1.
   - A blank Flight Log counts as Not present; a blank plane counts as A.
   - Tier 2 for a construction or competition violation (6.f): box 4 is F, or
     a flight was flown with a plane whose construction box (1 or 2) is F.
     Tier 1 ranks above Tier 2 regardless of score.
-  - Ties break on the non-scored flight's Flight Score (6.g).
+  - A flight with no time is not a run and is never the scored flight. A
+    team's only run is scored even if it is Tier 2; teams with no runs (P)
+    place below Tier 2.
+  - Ties break on the non-scored flight's Flight Score (6.g), log multiplier
+    included; with only one run, TB1 is 0.
 
 Every team spells out every input box, so a case can be read without looking
 anywhere else. `None` is a box left blank.
@@ -63,8 +70,11 @@ OUT_COLS = {
     "secs1": "V",
     "secs2": "X",
     "status": "Z",
-    "f1": "AC",
-    "f2": "AD",
+    # Per-flight tier and time; blank when that flight has no valid time.
+    "tierflight1": "AA",
+    "flight1": "AB",
+    "tierflight2": "AC",
+    "flight2": "AD",
     # Flight number (1 or 2) whose Flight Score is the team's Final Score.
     "scored_flight": "AE",
     "tier": "AF",  # tier is determined based on the scored run
@@ -72,18 +82,19 @@ OUT_COLS = {
     "score": "AH",
     "score_rank": "AI",
     "rank": "AJ",
-    "tb1": "AK",
-    "tb1_rank": "AL",
-    "rank_tb": "AM",
-    "rank_diff": "AN",
+    "nonscored_flight": "AK",
+    "tb1": "AL",
+    "tb1_rank": "AM",
+    "rank_tb": "AN",
+    "rank_diff": "AO",
     # Visible score breakdown: which flight was scored, and the multiplier.
-    "scored": "AP",
-    "exp_mult": "AQ",
-    "exp_score": "AR",
-    "exp_tier": "AS",
-    "exp_tiebreak": "AT",
-    "exp_rank": "AU",
-    "points": "AV",
+    "scored": "AQ",
+    "exp_mult": "AR",
+    "exp_score": "AS",
+    "exp_tier": "AT",
+    "exp_tiebreak": "AU",
+    "exp_rank": "AV",
+    "points": "AW",
 }
 
 SPEC = SheetSpec(INPUT_COLS, OUT_COLS, first_row=8, last_row=507)
@@ -140,7 +151,7 @@ SCORING = Scenario(
             s2=50,
             dq=None,
         ),
-        # One flight: the flight not flown counts as 0 s, so TB1 is 0.
+        # One flight: the flight not flown has a blank tier and time; TB1 is 0.
         dict(
             school="OneFlight",
             const_a="T",
@@ -203,16 +214,52 @@ SCORING = Scenario(
     expect={
         # 40 + 50 would be 90: a sum would fail here.
         "TwoFlights": dict(
-            f1=40, f2=50, best=50, mult=1, score=50, scored_flight=2, scored=2, tb1=40
+            flight1=40,
+            flight2=50,
+            best=50,
+            mult=1,
+            score=50,
+            scored_flight=2,
+            nonscored_flight=1,
+            scored=2,
+            tb1=40,
         ),
         "CompleteLog": dict(
-            f1=40, f2=50, best=50, mult=1.2, score=60, scored_flight=2, scored=2, tb1=48
+            flight1=40,
+            flight2=50,
+            best=50,
+            mult=1.2,
+            score=60,
+            scored_flight=2,
+            nonscored_flight=1,
+            scored=2,
+            tb1=48,
         ),
         "PartialLog": dict(best=50, mult=1.1, score=55, tb1=44),
-        "OneFlight": dict(f2=0, best=45, score=45, scored_flight=1, tb1=0),
-        "EqualFlights": dict(best=30, score=30, scored_flight=1, tb1=30),
-        "PlaneNoTime": dict(f2=0, best=20, score=20, scored_flight=1),
-        "Decimals": dict(best=12.25, score=12.25, scored_flight=1, tb1=10.5),
+        "OneFlight": dict(
+            flight2="",
+            tierflight2="",
+            best=45,
+            score=45,
+            scored_flight=1,
+            nonscored_flight=2,
+            tb1=0,
+        ),
+        "EqualFlights": dict(
+            best=30, score=30, scored_flight=1, nonscored_flight=2, tb1=30
+        ),
+        "PlaneNoTime": dict(
+            flight2="",
+            tierflight2="",
+            best=20,
+            score=20,
+            scored_flight=1,
+            nonscored_flight=2,
+            tb1=0,
+        ),
+        "Decimals": dict(
+            best=12.25, score=12.25, scored_flight=1, nonscored_flight=2, tb1=10.5
+        ),
     },
 )
 
@@ -293,7 +340,8 @@ TIERS = Scenario(
             s2=5,
             dq=None,
         ),
-        # Failed plane A named on a flight that was never timed -> Tier 1.
+        # Failed plane A named on a flight that was never timed -> Tier 1. The
+        # untimed flight is not a run: flight 2 is scored and TB1 is 0.
         dict(
             school="FailedANamedOnly",
             const_a="F",
@@ -308,14 +356,100 @@ TIERS = Scenario(
             s2=30,
             dq=None,
         ),
+        # Failed plane A flew the longer flight (Tier 2), clean plane B flew
+        # the shorter one (Tier 1). The better tier wins over the longer
+        # flight: flight 2 is scored, and the longer flight becomes TB1.
+        dict(
+            school="BetterTierShorter",
+            const_a="F",
+            const_b="T",
+            log="Not present",
+            comp="T",
+            p1="A",
+            m1=None,
+            s1=70,
+            p2="B",
+            m2=None,
+            s2=40,
+            dq=None,
+        ),
+        # Checked in with planes but no runs: placed below every Tier 2 team.
+        dict(
+            school="NoRuns",
+            const_a="T",
+            const_b="T",
+            log="Not present",
+            comp="T",
+            p1="A",
+            m1=None,
+            s1=None,
+            p2="B",
+            m2=None,
+            s2=None,
+            dq=None,
+        ),
     ],
     expect={
-        "Clean": dict(tier=1, score=10, rank=4, exp_tier=1),
-        "CompFail": dict(tier=2, score=100, rank=5, exp_tier=2),
-        "FlewFailedA": dict(tier=2, score=90, rank=6),
-        "FailedANotFlown": dict(tier=1, score=20, rank=3),
+        "Clean": dict(
+            tier=1,
+            score=10,
+            rank=5,
+            exp_tier=1,
+            scored_flight=1,
+            nonscored_flight=2,
+            tb1=0,
+        ),
+        "CompFail": dict(
+            tier=2,
+            score=100,
+            rank=6,
+            exp_tier=2,
+            points=6,
+            scored_flight=1,
+            nonscored_flight=2,
+            tb1=0,
+        ),
+        # One run, and it is Tier 2: it is still the scored run.
+        "FlewFailedA": dict(
+            tier=2,
+            tierflight1=2,
+            tierflight2="",
+            score=90,
+            rank=7,
+            scored_flight=1,
+            nonscored_flight=2,
+            tb1=0,
+            points=7,
+        ),
+        # 8 teams; P takes the team count, behind Tier 2's 6-7.
+        "NoRuns": dict(status="P", tier="P", score="P", rank="P", points=8),
+        "FailedANotFlown": dict(
+            tier=1, score=20, rank=4, scored_flight=1, nonscored_flight=2, tb1=0
+        ),
         "FlewFailedBOnce": dict(tier=1, score=80, rank=1),
-        "FailedANamedOnly": dict(tier=1, score=30, rank=2),
+        "FailedANamedOnly": dict(
+            tier=1,
+            tierflight1="",
+            flight1="",
+            score=30,
+            rank=3,
+            scored_flight=2,
+            nonscored_flight=1,
+            tb1=0,
+        ),
+        "BetterTierShorter": dict(
+            flight1=70,
+            flight2=40,
+            scored_flight=2,
+            nonscored_flight=1,
+            scored=2,
+            tier=1,
+            exp_tier=1,
+            best=40,
+            score=40,
+            tb1=70,
+            rank=2,
+        ),
     },
 )
 
@@ -422,10 +556,22 @@ TIEBREAKS = Scenario(
         ),
         # Both keep rank 4 -- the sheet must not invent a split.
         "TrueTieA": dict(
-            score=30, tb1=10, scored_flight=1, rank=4, rank_tb=4, points=4
+            score=30,
+            tb1=10,
+            scored_flight=1,
+            nonscored_flight=2,
+            rank=4,
+            rank_tb=4,
+            points=4,
         ),
         "TrueTieB": dict(
-            score=30, tb1=10, scored_flight=2, rank=4, rank_tb=4, points=4
+            score=30,
+            tb1=10,
+            scored_flight=2,
+            nonscored_flight=1,
+            rank=4,
+            rank_tb=4,
+            points=4,
         ),
         "TierTwoSame": dict(score=30, tier=2, rank=6, rank_tb=6, points=6),
     },
@@ -634,24 +780,44 @@ MM_SS = Scenario(
         "MinutesAndSeconds": dict(
             secs1=65,
             secs2=120,
-            f1=65,
-            f2=120,
+            flight1=65,
+            flight2=120,
             best=120,
             score=120,
             scored_flight=2,
+            nonscored_flight=1,
             tb1=65,
         ),
         "SecondsOnly": dict(
-            secs1=75, secs2=12.5, best=75, score=75, scored_flight=1, tb1=12.5
+            secs1=75,
+            secs2=12.5,
+            best=75,
+            score=75,
+            scored_flight=1,
+            nonscored_flight=2,
+            tb1=12.5,
         ),
         "MinutesOnly": dict(
-            secs1=180, secs2=60, best=180, score=180, scored_flight=1, tb1=60
+            secs1=180,
+            secs2=60,
+            best=180,
+            score=180,
+            scored_flight=1,
+            nonscored_flight=2,
+            tb1=60,
         ),
         "FractionalSeconds": dict(secs1=65.5, best=65.5, score=65.5),
-        # The unflown flight's mirror stays blank and only the 0 s default
-        # reaches the working column.
+        # The unflown flight's mirror, working column and tier all stay blank.
         "SecondFlightBlank": dict(
-            secs1=150, secs2="", f2=0, best=150, score=150, scored_flight=1, tb1=0
+            secs1=150,
+            secs2="",
+            flight2="",
+            tierflight2="",
+            best=150,
+            score=150,
+            scored_flight=1,
+            nonscored_flight=2,
+            tb1=0,
         ),
     },
 )
@@ -740,9 +906,13 @@ DEFAULTS = Scenario(
     expect={
         "BlankLog": dict(mult=1, best=30, score=30, tier=1),
         "BlankPlanes": dict(best=30, score=30, tier=1),
-        "OddPlane": dict(score=30, tier=1),
-        "BlankPlaneFailedA": dict(score=25, tier=2),
-        "BlankPlaneFailedB": dict(score=25, tier=1),
+        "OddPlane": dict(score=30, tier=1, scored_flight=1, nonscored_flight=2, tb1=0),
+        "BlankPlaneFailedA": dict(
+            score=25, tier=2, scored_flight=1, nonscored_flight=2, tb1=0
+        ),
+        "BlankPlaneFailedB": dict(
+            score=25, tier=1, scored_flight=1, nonscored_flight=2, tb1=0
+        ),
     },
 )
 
@@ -751,7 +921,7 @@ DEFAULTS = Scenario(
 # the row still scores and ranks normally.
 UNREADABLE_TIMES = Scenario(
     "unreadable_times",
-    "A pasted text or negative flight time counts as 0 s and breaks nothing else.",
+    "A pasted text or negative flight time is not a valid flight and breaks nothing else.",
     teams=[
         dict(
             school="Clean",
@@ -814,13 +984,38 @@ UNREADABLE_TIMES = Scenario(
     expect={
         "Clean": dict(score=50, rank=1, points=1),
         "TextTime": dict(
-            f2=0, best=40, score=40, scored_flight=1, tb1=0, rank=2, points=2
+            flight2="",
+            tierflight2="",
+            best=40,
+            score=40,
+            scored_flight=1,
+            nonscored_flight=2,
+            tb1=0,
+            rank=2,
+            points=2,
         ),
         "NegativeTime": dict(
-            f1=0, best=30, score=30, scored_flight=2, tb1=0, rank=3, points=3
+            flight1="",
+            tierflight1="",
+            best=30,
+            score=30,
+            scored_flight=2,
+            nonscored_flight=1,
+            tb1=0,
+            rank=3,
+            points=3,
         ),
         "TextMinutes": dict(
-            secs1="", f1=0, best=25, score=25, scored_flight=2, tb1=0, rank=4, points=4
+            secs1="",
+            flight1="",
+            tierflight1="",
+            best=25,
+            score=25,
+            scored_flight=2,
+            nonscored_flight=1,
+            tb1=0,
+            rank=4,
+            points=4,
         ),
     },
 )
